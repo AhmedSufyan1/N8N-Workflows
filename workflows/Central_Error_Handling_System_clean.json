@@ -1,0 +1,497 @@
+{
+  "name": "Central Error Handling System",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        112
+      ],
+      "id": "f8885244-9152-4776-950e-f179a22beaf9",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst event = $input.first().json;\n\nconst execution = event.execution ?? {};\nconst workflow = event.workflow ?? {};\nconst error = execution.error ?? {};\n\nreturn [\n  {\n    json: {\n      workflow_name: workflow.name ?? 'Unknown workflow',\n      workflow_id: workflow.id ?? null,\n      execution_id: execution.id ?? null,\n      failed_node: execution.lastNodeExecuted ?? 'Unknown node',\n      error_message: error.message ?? 'Unknown error',\n      error_stack: error.stack ?? null,\n      execution_url: execution.url ?? null,\n      execution_mode: execution.mode ?? null,\n      occurred_at: new Date().toISOString(),\n      status: 'Open'\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        112
+      ],
+      "id": "9493fb74-5ee7-485a-9076-adb7ef0b1161",
+      "name": "Format Error Details"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "projectRef": "YOUR_PROJECT_REF",
+        "tableId": "workflow_errors",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "workflow_name",
+              "fieldValue": "={{ $json.workflow_name }}"
+            },
+            {
+              "fieldId": "execution_id",
+              "fieldValue": "={{ $json.execution_id }}"
+            },
+            {
+              "fieldId": "workflow_id",
+              "fieldValue": "={{ $json.workflow_id }}"
+            },
+            {
+              "fieldId": "failed_node",
+              "fieldValue": "={{ $json.failed_node }}"
+            },
+            {
+              "fieldId": "error_message",
+              "fieldValue": "={{ $json.error_message }}"
+            },
+            {
+              "fieldId": "error_stack",
+              "fieldValue": "={{ $json.error_stack }}"
+            },
+            {
+              "fieldId": "execution_url",
+              "fieldValue": "={{ $json.execution_url }}"
+            },
+            {
+              "fieldId": "execution_mode",
+              "fieldValue": "={{ $json.execution_mode }}"
+            },
+            {
+              "fieldId": "occurred_at",
+              "fieldValue": "={{ $now.format('yyyy-MM-dd hh:mm a') }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "={{ $json.status }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        448,
+        112
+      ],
+      "id": "b1dfbb9a-085e-46e4-b3b9-14e881370db6",
+      "name": "Save Error Log",
+      "credentials": {
+        "supabaseOAuth2Api": {
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {
+          "textFormat": {
+            "textOptions": {
+              "type": "json_object"
+            }
+          },
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        672,
+        304
+      ],
+      "id": "d40b1794-0c71-4dd5-b4cd-2742af504e3e",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=id: {{ $json.id }}\nworkflow_name: {{ $json.workflow_name }}\nworkflow_id: {{ $json.workflow_id }}\nexecution_id: {{ $json.execution_id }}\nfailed_node: {{ $json.failed_node }}\nerror_message: {{ $json.error_message }}\nexecution_url: {{ $json.execution_url }}\nexecution_mode: {{ $json.execution_mode }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=You are a senior production automation engineer specializing in n8n,\nREST APIs, webhooks, databases, authentication, and distributed systems.\n\nAnalyze the following workflow execution failure.\n\nWORKFLOW: {{ $('Format Error Details').first().json.workflow_name }}\nWORKFLOW ID: {{ $('Format Error Details').first().json.workflow_id }}\nEXECUTION ID: {{ $('Format Error Details').first().json.execution_id }}\nFAILED NODE: {{ $('Format Error Details').first().json.failed_node }}\nERROR MESSAGE: {{ $('Format Error Details').first().json.error_message }}\nEXECUTION MODE: {{ $('Format Error Details').first().json.execution_mode }}\n\nYour responsibilities:\n\n1. Classify the error.\n2. Estimate its severity.\n3. Explain the most likely root cause using the available evidence.\n4. Explain the possible business impact.\n5. Recommend specific troubleshooting steps.\n6. Decide whether retrying is technically appropriate.\n7. Decide whether human intervention is required.\n8. Provide a confidence score between 0 and 1.\n\nImportant rules:\n- Never invent facts that are not present in the error details.\n- Distinguish confirmed facts from possible causes.\n- If there is insufficient information, explicitly say so.\n- Do not recommend retrying authentication or validation errors blindly.\n- Do not expose passwords, API keys, access tokens, or other secrets.\n- Return only valid JSON. Do not use Markdown code fences.\n\nUse exactly this JSON structure:\n\n{\n  \"category\": \"API_FAILURE | AUTHENTICATION | TIMEOUT | VALIDATION | DATABASE | CONFIGURATION | UNKNOWN\",\n  \"severity\": \"LOW | MEDIUM | HIGH | CRITICAL\",\n  \"root_cause\": \"Explanation of the likely cause\",\n  \"business_impact\": \"Possible impact\",\n  \"recommended_action\": \"Specific corrective action\",\n  \"retry_recommended\": false,\n  \"human_intervention_required\": false,\n  \"confidence\": 0.0\n}"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        672,
+        112
+      ],
+      "id": "b46e75a1-0dd8-45b1-9e0e-214b750b5acc",
+      "name": "AI Error Analyst",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $input.first().json;\n\n// Basic LLM Chain output may be returned as text.\nconst raw = result.text ?? result.output ?? result.response;\n\nif (typeof raw !== 'string') {\n  throw new Error('AI response is missing or is not text.');\n}\n\nlet analysis;\n\ntry {\n  analysis = JSON.parse(raw);\n} catch {\n  throw new Error('AI returned invalid JSON.');\n}\n\nconst allowedCategories = [\n  'API_FAILURE',\n  'AUTHENTICATION',\n  'TIMEOUT',\n  'VALIDATION',\n  'DATABASE',\n  'CONFIGURATION',\n  'UNKNOWN'\n];\n\nconst allowedSeverities = [\n  'LOW',\n  'MEDIUM',\n  'HIGH',\n  'CRITICAL'\n];\n\nif (!allowedCategories.includes(analysis.category)) {\n  throw new Error('Invalid AI error category.');\n}\n\nif (!allowedSeverities.includes(analysis.severity)) {\n  throw new Error('Invalid AI severity.');\n}\n\nif (typeof analysis.retry_recommended !== 'boolean' ||\n    typeof analysis.human_intervention_required !== 'boolean') {\n  throw new Error('AI boolean fields are invalid.');\n}\n\nconst confidence = Number(analysis.confidence);\n\nif (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) {\n  throw new Error('AI confidence must be between 0 and 1.');\n}\n\nfor (const field of [\n  'root_cause',\n  'business_impact',\n  'recommended_action'\n]) {\n  if (typeof analysis[field] !== 'string' || !analysis[field].trim()) {\n    throw new Error(`AI field ${field} is missing.`);\n  }\n}\n\nconst errorLog = $('Save Error Log').first().json;\n\nif (errorLog.id === undefined || errorLog.id === null) {\n  throw new Error('Original Supabase error record ID is missing.');\n}\n\nreturn [{\n  json: {\n    error_log_id: errorLog.id,\n    ...analysis,\n    confidence\n  }\n}];;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        0
+      ],
+      "id": "d737f8f3-d175-4ac3-a0ae-1f160e9e1fdf",
+      "name": "Validate AI Error Analysis"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "update",
+        "projectRef": "YOUR_PROJECT_REF",
+        "tableId": "workflow_errors",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.error_log_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "error_category",
+              "fieldValue": "={{ $json.category }}"
+            },
+            {
+              "fieldId": "severity",
+              "fieldValue": "={{ $json.severity }}"
+            },
+            {
+              "fieldId": "root_cause",
+              "fieldValue": "={{ $json.root_cause }}"
+            },
+            {
+              "fieldId": "recommended_action",
+              "fieldValue": "={{ $json.recommended_action }}"
+            },
+            {
+              "fieldId": "human_intervention_required",
+              "fieldValue": "={{ $json.human_intervention_required }}"
+            },
+            {
+              "fieldId": "ai_analyzed_at",
+              "fieldValue": "={{ $now.format('yyyy-MM-dd hh:mm a') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1264,
+        0
+      ],
+      "id": "e78566db-340e-493a-a7ef-b7d829e2cf2c",
+      "name": "Update a row",
+      "credentials": {
+        "supabaseOAuth2Api": {
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "364fa2eb-e3bc-4e2b-a2fd-6a60d4b284b7",
+              "name": "id",
+              "value": "={{ $json.id }}",
+              "type": "number"
+            },
+            {
+              "id": "980fa074-a1d4-4eca-afa9-d46261ec7c53",
+              "name": "workflow_name",
+              "value": "={{ $json.workflow_name }}",
+              "type": "string"
+            },
+            {
+              "id": "c1e012cd-d6bc-41c0-b64a-3097de7e3bd2",
+              "name": "workflow_id",
+              "value": "={{ $json.workflow_id }}",
+              "type": "string"
+            },
+            {
+              "id": "689f3bb0-f99f-4942-82bf-1740f00b28c8",
+              "name": "execution_id",
+              "value": "={{ $json.execution_id }}",
+              "type": "string"
+            },
+            {
+              "id": "52041fa5-610c-418a-96c8-7831bd0e654b",
+              "name": "failed_node",
+              "value": "={{ $json.failed_node }}",
+              "type": "string"
+            },
+            {
+              "id": "cb0d463c-88ad-4988-90e5-80eeff909892",
+              "name": "error_message",
+              "value": "={{ $json.error_message }}",
+              "type": "string"
+            },
+            {
+              "id": "d428ad5b-e5af-46b2-9f12-175580b757e2",
+              "name": "execution_url",
+              "value": "={{ $json.execution_url }}",
+              "type": "string"
+            },
+            {
+              "id": "7a2b84b3-7a44-48e5-9396-6e69351dd89d",
+              "name": "occurred_at",
+              "value": "={{ $json.occurred_at }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1056,
+        208
+      ],
+      "id": "d1dec2c5-08b2-48a3-8341-99323a97642b",
+      "name": "Error Details"
+    },
+    {
+      "parameters": {
+        "sendTo": "your-email@example.com",
+        "subject": "=Workflow Error Alert:{{ $json.workflow_name }}",
+        "emailType": "text",
+        "message": "=The {{ $json.workflow_name }} failed during execution.\n\nError details\n\nWorkflow name: {{ $json.workflow_name }}\nWorkflow ID: {{ $json.workflow_id }}\nExecution ID: {{ $json.execution_id }}\nFailed node: {{ $json.failed_node }}\nError message: {{ $json.error_message }}\nOccurred at: {{ $json.occurred_at }}\nExecution URL: {{ $json.execution_url }}\n\n\nAI analysis: UNAVAILABLE. The AI model could not analyze this error.\nReason reported: {{ $('AI Error Analyst').item.json.error }}\nThe raw error details above are complete. Please investigate manually.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1264,
+        208
+      ],
+      "id": "af52b7f7-6395-4e73-9cda-95a1d4cfe301",
+      "name": "Error Email Without AI Analysis",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "your-email@example.com",
+        "subject": "=[{{ $json.severity }}] Workflow Failure: {{ $json.workflow_name }}",
+        "emailType": "text",
+        "message": "=PRODUCTION WORKFLOW ERROR ALERT\n\nWORKFLOW INFORMATION\nWorkflow: {{ $json.workflow_name }}\nWorkflow ID: {{ $json.workflow_id }}\nExecution ID: {{ $json.execution_id }}\nFailed Node: {{ $json.failed_node }}\n\nORIGINAL ERROR\n{{ $json.error_message }}\n\nAI ANALYSIS\nCategory: {{ $json.error_category }}\nSeverity: {{ $json.severity }}\n\nLIKELY ROOT CAUSE\n{{ $json.root_cause }}\n\nBUSINESS IMPACT\n[Business impact]\n\nRECOMMENDED ACTION\n{{ $json.recommended_action }}\n\nHuman Intervention Required: {{ $json.human_intervention_required }}\n\n\nExecution URL: {{ $json.execution_url }}\n\nPlease investigate and take appropriate action.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1488,
+        0
+      ],
+      "id": "fc400f9b-7fce-42d0-a4d8-0b717e563137",
+      "name": "Error Email With AI Analysis",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "Error Trigger": [
+      {
+        "json": {
+          "execution": {
+            "id": "148",
+            "url": "https://YOUR_N8N_DOMAIN/workflow/YOUR_WORKFLOW_ID/executions/148",
+            "error": {
+              "name": "NodeOperationError",
+              "level": "warning",
+              "shouldReport": true,
+              "tags": {},
+              "timestamp": 1796311393925,
+              "context": {},
+              "functionality": "regular",
+              "node": {
+                "parameters": {
+                  "errorType": "errorMessage",
+                  "errorMessage": "=Gemini retry failed: HTTP {{ $json.http_status }} | {{ $json.last_error }}"
+                },
+                "type": "n8n-nodes-base.stopAndError",
+                "typeVersion": 1,
+                "position": [
+                  2272,
+                  800
+                ],
+                "id": "d1620a7d-19c1-4734-9f31-9e9548f213e1",
+                "name": "Gemini Retry Failed (Central)"
+              },
+              "messages": [],
+              "message": "Gemini retry failed: HTTP 503 | This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+              "stack": "NodeOperationError: Gemini retry failed: HTTP 503 | This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\n    at ExecuteContext.execute (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-nodes-base@file++++home+runner+_work+n8n+n8n+packages+nodes-base/node_modules/n8n-nodes-base/nodes/StopAndError/StopAndError.node.ts:91:9)\n    at WorkflowExecute.executeNode (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:1166:31)\n    at WorkflowExecute.runNode (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:1468:11)\n    at /usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:2597:27\n    at /usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:2922:11"
+            },
+            "lastNodeExecuted": "Gemini Retry Failed (Central)",
+            "mode": "webhook",
+            "executionContext": {
+              "version": 1,
+              "establishedAt": 1796311377855,
+              "source": "webhook",
+              "triggerNode": {
+                "name": "Webhook",
+                "type": "n8n-nodes-base.webhook"
+              },
+              "redaction": {
+                "version": 2,
+                "production": false,
+                "manual": false
+              }
+            }
+          },
+          "workflow": {
+            "id": "YOUR_WORKFLOW_ID",
+            "name": "AI Invoice & Receipt Processing"
+          }
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Details": {
+      "main": [
+        [
+          {
+            "node": "Save Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Error Log": {
+      "main": [
+        [
+          {
+            "node": "AI Error Analyst",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Error Analyst",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Error Analyst": {
+      "main": [
+        [
+          {
+            "node": "Validate AI Error Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate AI Error Analysis": {
+      "main": [
+        [
+          {
+            "node": "Update a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a row": {
+      "main": [
+        [
+          {
+            "node": "Error Email With AI Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Details": {
+      "main": [
+        [
+          {
+            "node": "Error Email Without AI Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}
