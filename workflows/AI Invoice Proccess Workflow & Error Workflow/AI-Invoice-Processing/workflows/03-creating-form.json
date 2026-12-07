@@ -1,0 +1,254 @@
+{
+  "name": "Creating Form Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "review-form",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        96
+      ],
+      "id": "f4f377d7-69a3-432a-9684-7989e761d8af",
+      "name": "Review Form"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "c8467f3f-7e09-4509-b7ee-d30c9e4c2d81",
+              "leftValue": "={{$json.review_token}}",
+              "rightValue": "={{ $('Review Form').item.json.query.token }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "df47eff6-c873-4892-b6a7-3ba745f1bc1e",
+              "leftValue": "={{$json.review_status}}",
+              "rightValue": "pending",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        464,
+        96
+      ],
+      "id": "598d2e4b-135c-41ff-b4f1-5a618b364f30",
+      "name": "Validating Row"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://YOUR_PROJECT_REF.supabase.co/storage/v1/object/sign/Images/{{ $json.file_path }}\n\n",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{ \"expiresIn\": 3600 }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        688,
+        0
+      ],
+      "id": "4e503cc5-4c83-41eb-878c-d7c50a5a093f",
+      "name": "Creating Image Link",
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $('Get Processing-Log Row').first().json;\nconst d = typeof row.extracted_data === 'string'\n  ? JSON.parse(row.extracted_data) : row.extracted_data;\nconst link = 'https://YOUR_PROJECT_REF.supabase.co/storage/v1'\n  + $('Creating Image Link').first().json.signedURL;\n\nconst esc = (v) => String(v ?? '')\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n\nconst fields = ['invoice_number', 'supplier_name', 'supplier_email', 'supplier_phone',\n  'invoice_date', 'due_date', 'currency', 'subtotal', 'tax', 'total_amount'];\nconst inputs = fields.map(f =>\n  `<label>${f}<br><input name=\"${f}\" value=\"${esc(d[f])}\"></label><br><br>`).join('');\n\nconst items = (d.items || []).concat([{}, {}]);\nconst rows = items.map((it, i) => `<tr>\n<td><input name=\"items_${i}_description\" value=\"${esc(it.description)}\"></td>\n<td><input name=\"items_${i}_quantity\" value=\"${esc(it.quantity)}\"></td>\n<td><input name=\"items_${i}_unit_price\" value=\"${esc(it.unit_price)}\"></td>\n<td><input name=\"items_${i}_total\" value=\"${esc(it.total)}\"></td>\n</tr>`).join('');\n\nconst html = `<!doctype html><html><body style=\"font-family: Arial; max-width: 700px; margin: 20px auto;\">\n<h2>Review invoice</h2>\n<p><a href=\"${esc(link)}\" target=\"_blank\">Open original file</a></p>\n<form method=\"POST\" action=\"https://YOUR_N8N_DOMAIN/webhook-test/review-submit\">\n<input type=\"hidden\" name=\"id\" value=\"${esc(row.id)}\">\n<input type=\"hidden\" name=\"token\" value=\"${esc(row.review_token)}\">\n${inputs}\n<h3>Items</h3>\n<table border=\"1\" cellpadding=\"4\">\n<tr><th>Description</th><th>Quantity</th><th>Unit price</th><th>Total</th></tr>\n${rows}\n</table><br>\n<button type=\"submit\">Save and approve</button>\n</form></body></html>`;\n\nreturn [{ json: { html } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        0
+      ],
+      "id": "31b97db1-470d-4ac9-97f4-fd66d6215d51",
+      "name": "Creating Form"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "content-type: text/html;",
+                "value": "charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "37ef0159-3cf6-408d-8671-505c067e0037",
+      "name": "Returning Form BacK"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "This review was already approved or invalid.",
+        "options": {
+          "responseCode": 400,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type: text/html;",
+                "value": "charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        688,
+        192
+      ],
+      "id": "4f83258b-e39e-4579-ab6b-49438b253c67",
+      "name": "Respond to Invalid Link"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "getAll",
+        "projectRef": "YOUR_PROJECT_REF",
+        "tableId": "processing_logs",
+        "limit": 1,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.query.id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        224,
+        96
+      ],
+      "id": "987c6286-f312-462a-9f7c-891937e12935",
+      "name": "Get Processing-Log Row",
+      "credentials": {
+        "supabaseOAuth2Api": {
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Review Form": {
+      "main": [
+        [
+          {
+            "node": "Get Processing-Log Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validating Row": {
+      "main": [
+        [
+          {
+            "node": "Creating Image Link",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Invalid Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Creating Image Link": {
+      "main": [
+        [
+          {
+            "node": "Creating Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Creating Form": {
+      "main": [
+        [
+          {
+            "node": "Returning Form BacK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Processing-Log Row": {
+      "main": [
+        [
+          {
+            "node": "Validating Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

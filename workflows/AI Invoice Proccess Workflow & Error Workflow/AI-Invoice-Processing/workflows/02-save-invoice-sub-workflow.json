@@ -1,0 +1,670 @@
+{
+  "name": "Save Invoice sub-workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        176
+      ],
+      "id": "fc219c08-b121-4aa0-9c17-5692e8f92ea2",
+      "name": "Getting Data"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": false,\n  \"duplicate\": true,\n  \"message\": \"Invoice has already been processed.\"\n}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "id": "938ee180-8315-42d1-9f6a-2f1ab529ddeb",
+      "name": "Respond to Duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        736,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "getAll",
+        "projectRef": "YOUR_PROJECT_REF",
+        "tableId": "invoices",
+        "limit": 1,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "invoice_number",
+              "condition": "eq",
+              "keyValue": "={{ $json.invoice_number }}"
+            }
+          ]
+        }
+      },
+      "id": "47e646f5-ce45-4ce2-9478-c6bc59aed417",
+      "name": "Check Duplicate Invoice",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        240,
+        176
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseOAuth2Api": {
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a52bd67c-a399-4741-8afc-8feeef9cccb0",
+              "leftValue": "={{$json.invoice_number}}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c2c22afd-b016-474d-a950-dc7b06254c5a",
+      "name": "Invoice Already Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        480,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "574bfa0c-146e-48a5-a732-8f125ca9b68e",
+              "name": "invoice_saved",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "509d6d5f-b16c-47d0-8378-6d41374d556c",
+              "name": "invoice_id",
+              "value": "={{ $('Insert Invoice').item.json.id }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        976,
+        448
+      ],
+      "id": "10800489-8923-40c7-9e00-a609248916e4",
+      "name": "Drafting Result"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "getAll",
+        "projectRef": "YOUR_PROJECT_REF",
+        "tableId": "suppliers",
+        "limit": 1,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $('Getting Data').item.json.supplier_email }}"
+            }
+          ]
+        }
+      },
+      "id": "96a33586-5b30-4237-85a6-a9b084a28b60",
+      "name": "Find Supplier",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        720,
+        192
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseOAuth2Api": {
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "update",
+        "projectRef": "YOUR_PROJECT_REF",
+        "tableId": "processing_logs",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Getting Data').item.json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "=approved"
+            },
+            {
+              "fieldId": "reviewed_at",
+              "fieldValue": "={{ $now.format('yyyy-MM-dd hh:mm a') }}"
+            },
+            {
+              "fieldId": "invoice_id",
+              "fieldValue": "={{ $('Insert Invoice').item.json.id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        752,
+        448
+      ],
+      "id": "0a825526-dc38-4a91-8906-2d46cafd7e38",
+      "name": "Update Processing Log",
+      "executeOnce": true,
+      "credentials": {
+        "supabaseOAuth2Api": {
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fcc25c4c-f92b-481e-a6cd-192124223f44",
+              "name": "supplier_id",
+              "value": "={{ $json.id}}",
+              "type": "number"
+            },
+            {
+              "id": "a463420d-21ea-485a-89ed-9150c959c318",
+              "name": "invoice_number",
+              "value": "={{ $('Getting Data').item.json.invoice_number }}",
+              "type": "string"
+            },
+            {
+              "id": "7b1ebf42-e16f-469c-9020-87470c0cb262",
+              "name": "invoice_date",
+              "value": "={{ $('Getting Data').item.json.invoice_date }}",
+              "type": "string"
+            },
+            {
+              "id": "4f20e533-e1b1-4022-b8b0-1e841162f30d",
+              "name": "due_date",
+              "value": "={{ $('Getting Data').item.json.due_date }}",
+              "type": "string"
+            },
+            {
+              "id": "fc35977b-dc4a-43f5-94e8-bac5afa08de2",
+              "name": "currency",
+              "value": "={{ $('Getting Data').item.json.currency }}",
+              "type": "string"
+            },
+            {
+              "id": "f743f71a-ee67-4316-8735-3b44ad298064",
+              "name": "subtotal",
+              "value": "={{ $('Getting Data').item.json.subtotal }}",
+              "type": "number"
+            },
+            {
+              "id": "cba61085-a3a9-4d02-a80e-1a944916a69c",
+              "name": "tax",
+              "value": "={{ $('Getting Data').item.json.tax }}",
+              "type": "number"
+            },
+            {
+              "id": "1eb6b569-9848-4720-aba1-6ff1f10fe0ba",
+              "name": "total_amount",
+              "value": "={{ $('Getting Data').item.json.total_amount }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8bd5f011-297e-4be6-9e8d-9cc152c77134",
+      "name": "Existing supplier",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1344,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "projectRef": "YOUR_PROJECT_REF",
+        "tableId": "invoice_items",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "description_text",
+              "fieldValue": "={{ $json.description }}"
+            },
+            {
+              "fieldId": "quantity",
+              "fieldValue": "={{ $json.quantity }}"
+            },
+            {
+              "fieldId": "unit_price",
+              "fieldValue": "={{ $json.unit_price }}"
+            },
+            {
+              "fieldId": "total",
+              "fieldValue": "={{ $json.total }}"
+            },
+            {
+              "fieldId": "invoice_id",
+              "fieldValue": "={{ $('Insert Invoice').item.json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "d8635e24-505b-4e80-bd7f-134f0b70f2b1",
+      "name": "Insert Invoice Items",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        528,
+        448
+      ],
+      "credentials": {
+        "supabaseOAuth2Api": {
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst extracted = $('Getting Data').first().json;\nconst invoice = $('Insert Invoice').first().json;\n\n// Get the array of items extracted by AI\nconst items = extracted.items;\n\n// Make sure the invoice items are in the expected format\nif (!Array.isArray(items) || items.length === 0) {\n  throw new Error('No invoice items found. Send this invoice for review.');\n}\n\n// The ID returned by Supabase after inserting the invoice\nconst invoiceId = invoice.id;\n\nif (invoiceId === undefined || invoiceId === null) {\n  throw new Error('Insert Invoice did not return an invoice ID.');\n}\n\n// Create one n8n item for each invoice line\nreturn items.map((item, index) => {\n  const quantity = Number(item.quantity);\n  const unitPrice = Number(item.unit_price);\n  const total = Number(item.total);\n\n  if (\n    !item.description ||\n    !Number.isFinite(quantity) ||\n    !Number.isFinite(unitPrice) ||\n    !Number.isFinite(total)\n  ) {\n    throw new Error(\n      `Invalid data in invoice line ${index + 1}`\n    );\n  }\n\n  return {\n    json: {\n      invoice_id: invoiceId,\n      description: item.description,\n      quantity,\n      unit_price: unitPrice,\n      total\n    }\n  };\n});\n"
+      },
+      "id": "9e6d2b7b-4025-42dd-ba1a-8f5553fd83cd",
+      "name": "Prepare Invoice Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "projectRef": "YOUR_PROJECT_REF",
+        "tableId": "invoices",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldValue": "={{ $json.invoice_number }}"
+            },
+            {
+              "fieldValue": "={{ $json.invoice_date }}"
+            },
+            {
+              "fieldValue": "={{ $json.due_date }}"
+            },
+            {
+              "fieldValue": "={{ $json.currency }}"
+            },
+            {
+              "fieldValue": "={{ $json.subtotal }}"
+            },
+            {
+              "fieldValue": "={{ $json.tax }}"
+            },
+            {
+              "fieldValue": "={{ $json.total_amount }}"
+            },
+            {
+              "fieldValue": "={{ $json.supplier_id }}"
+            }
+          ]
+        }
+      },
+      "id": "0c88ae55-6ad4-4288-9a21-0c5fa00de9f8",
+      "name": "Insert Invoice",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1872,
+        208
+      ],
+      "credentials": {
+        "supabaseOAuth2Api": {
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fcc25c4c-f92b-481e-a6cd-192124223f44",
+              "name": "supplier_id",
+              "value": "={{ $json.id}}",
+              "type": "number"
+            },
+            {
+              "id": "a463420d-21ea-485a-89ed-9150c959c318",
+              "name": "invoice_number",
+              "value": "={{ $('Getting Data').item.json.invoice_number }}",
+              "type": "string"
+            },
+            {
+              "id": "7b1ebf42-e16f-469c-9020-87470c0cb262",
+              "name": "invoice_date",
+              "value": "={{ $('Getting Data').item.json.invoice_date }}",
+              "type": "string"
+            },
+            {
+              "id": "4f20e533-e1b1-4022-b8b0-1e841162f30d",
+              "name": "due_date",
+              "value": "={{ $('Getting Data').item.json.due_date }}",
+              "type": "string"
+            },
+            {
+              "id": "fc35977b-dc4a-43f5-94e8-bac5afa08de2",
+              "name": "currency",
+              "value": "={{ $('Getting Data').item.json.currency }}",
+              "type": "string"
+            },
+            {
+              "id": "f743f71a-ee67-4316-8735-3b44ad298064",
+              "name": "subtotal",
+              "value": "={{ $('Getting Data').item.json.subtotal }}",
+              "type": "number"
+            },
+            {
+              "id": "cba61085-a3a9-4d02-a80e-1a944916a69c",
+              "name": "tax",
+              "value": "={{ $('Getting Data').item.json.tax }}",
+              "type": "number"
+            },
+            {
+              "id": "1eb6b569-9848-4720-aba1-6ff1f10fe0ba",
+              "name": "total_amount",
+              "value": "={{ $('Getting Data').item.json.total_amount }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "926086cb-c71b-4b2c-8832-aac54a5278d9",
+      "name": "New Supplier",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1568,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "projectRef": "YOUR_PROJECT_REF",
+        "tableId": "suppliers",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "person",
+              "fieldValue": "={{ $('Getting Data').item.json.supplier_name }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $('Getting Data').item.json.supplier_email }}"
+            },
+            {
+              "fieldId": "phone",
+              "fieldValue": "={{ $('Getting Data').item.json.supplier_phone }}"
+            }
+          ]
+        }
+      },
+      "id": "908ca295-d81d-4eae-9a45-f3a9e204dde2",
+      "name": "Create Supplier",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        208
+      ],
+      "credentials": {
+        "supabaseOAuth2Api": {
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "294aeb06-e47a-4c9e-9119-32eb922ee058",
+              "leftValue": "={{$json.id}}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "35a4821c-477e-471f-bcd5-01090ca38104",
+      "name": "Supplier Exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        992,
+        192
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Getting Data": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate Invoice": {
+      "main": [
+        [
+          {
+            "node": "Invoice Already Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice Already Exists?": {
+      "main": [
+        [
+          {
+            "node": "Respond to Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Supplier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Supplier": {
+      "main": [
+        [
+          {
+            "node": "Supplier Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Existing supplier": {
+      "main": [
+        [
+          {
+            "node": "Insert Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Invoice Items": {
+      "main": [
+        [
+          {
+            "node": "Update Processing Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Invoice Items": {
+      "main": [
+        [
+          {
+            "node": "Insert Invoice Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Invoice": {
+      "main": [
+        [
+          {
+            "node": "Prepare Invoice Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Supplier": {
+      "main": [
+        [
+          {
+            "node": "Insert Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Supplier": {
+      "main": [
+        [
+          {
+            "node": "New Supplier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supplier Exists": {
+      "main": [
+        [
+          {
+            "node": "Existing supplier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Supplier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Processing Log": {
+      "main": [
+        [
+          {
+            "node": "Drafting Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

@@ -1,0 +1,252 @@
+{
+  "name": "Review Reject Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "review-rejected",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        80
+      ],
+      "id": "e0da2c87-3ca7-486a-9415-46e2f962e7fc",
+      "name": "Webhook"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "update",
+        "projectRef": "YOUR_PROJECT_REF",
+        "tableId": "processing_logs",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Webhook').item.json.query.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "Rejected"
+            },
+            {
+              "fieldId": "review_status",
+              "fieldValue": "Rejected"
+            },
+            {
+              "fieldId": "reviewed_at",
+              "fieldValue": "={{ $now.format('yyyy-MM-dd hh:mm a') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        624,
+        0
+      ],
+      "id": "4047739d-c516-4861-b712-39bdcd445476",
+      "name": "Update a row",
+      "credentials": {
+        "supabaseOAuth2Api": {
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "c8467f3f-7e09-4509-b7ee-d30c9e4c2d81",
+              "leftValue": "={{$json.review_token}}",
+              "rightValue": "={{ $json.review_token }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "df47eff6-c873-4892-b6a7-3ba745f1bc1e",
+              "leftValue": "={{$json.review_status}}",
+              "rightValue": "pending",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        416,
+        80
+      ],
+      "id": "c73f6890-8bca-44ab-8245-99f0ac4a8373",
+      "name": "validating Row"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "This link is invalid or already used.",
+        "options": {
+          "responseCode": 400,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type: text/html;",
+                "value": "charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        624,
+        176
+      ],
+      "id": "2fe7c9bf-e9d3-4754-afda-f7cd45148e3e",
+      "name": "Respond to Invalid"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "Invoice rejected. Nothing was saved.",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type: text/html;",
+                "value": "charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        864,
+        0
+      ],
+      "id": "67c583c1-75b5-45de-ba07-f1c7a98d56a3",
+      "name": "Respond to Success"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "getAll",
+        "projectRef": "YOUR_PROJECT_REF",
+        "tableId": "processing_logs",
+        "limit": 1,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.query.id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        208,
+        80
+      ],
+      "id": "9fc37fe5-4a34-4066-ad4a-9100f12dc6f5",
+      "name": "Get Processing-Log Row",
+      "credentials": {
+        "supabaseOAuth2Api": {
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get Processing-Log Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a row": {
+      "main": [
+        [
+          {
+            "node": "Respond to Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validating Row": {
+      "main": [
+        [
+          {
+            "node": "Update a row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Processing-Log Row": {
+      "main": [
+        [
+          {
+            "node": "validating Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

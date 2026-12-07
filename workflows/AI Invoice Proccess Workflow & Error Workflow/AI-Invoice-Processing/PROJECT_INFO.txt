@@ -1,0 +1,95 @@
+AI INVOICE AND RECEIPT PROCESSING
+=================================
+
+PURPOSE
+Accepts uploaded invoices (PDF or image), extracts their data with AI,
+checks for duplicates, saves the supplier, invoice, and line items to
+Supabase, and sends a review link so a person can approve or reject
+the extracted data. Approved invoices are saved; rejected ones are
+marked as Rejected.
+
+TECH STACK
+n8n, Supabase (PostgreSQL and Storage), AWS S3, OpenAI, Google Gemini,
+Gmail, JavaScript (Code nodes)
+
+WORKFLOWS IN THIS FOLDER (import in the order shown)
+
+01-gemini-retry.json
+   Type:      Sub-workflow (called by the main workflow)
+   Trigger:   Execute Workflow Trigger
+   Purpose:   Calls the Gemini API. If the call fails or the result is
+              not usable, it waits and retries up to a set limit, then
+              returns success or failure to the caller.
+
+02-save-invoice-sub-workflow.json
+   Type:      Sub-workflow (called by Review Submit)
+   Trigger:   Execute Workflow Trigger
+   Purpose:   Saves approved invoice data. Checks for duplicate invoices,
+              finds or creates the supplier, then inserts the invoice and
+              its items, and updates the processing log.
+
+03-creating-form.json
+   Type:      Webhook (GET request from the review link)
+   Path:      /review-form
+   Purpose:   Validates the id and token in the link, loads the processing
+              log row, and returns an HTML form with the extracted invoice
+              fields and line items for review.
+
+04-review-reject.json
+   Type:      Webhook
+   Path:      /review-rejected
+   Purpose:   Validates the link, then sets status and review_status to
+              Rejected and records reviewed_at. Nothing else is saved.
+
+05-review-submit.json
+   Type:      Webhook (form submission from 03-creating-form)
+   Path:      /review-submit
+   Purpose:   Validates the submitted form, rebuilds the invoice data,
+              saves the reviewed data to the processing log, then calls
+              02-save-invoice-sub-workflow to save the invoice.
+
+06-ai-invoice-processing-main.json
+   Type:      Webhook (file upload)
+   Path:      /invoice
+   Purpose:   The main intake. Validates the file, extracts text or
+              structured data with OpenAI (images and scanned PDFs) or
+              text extraction (digital PDFs), uses Gemini with retry
+              (via 01-gemini-retry), checks for duplicate files by hash,
+              uploads files to S3, saves a processing log, and sends a
+              review email when a person needs to check the data.
+   Node count: 51
+
+SETUP BEFORE RUNNING
+1. Import the six files in the order listed above. Import sub-workflows
+   first so their IDs exist when the callers are linked.
+2. Create the Supabase tables used by the workflows: processing_logs,
+   suppliers, invoices, invoice_items (check each Supabase node for the
+   exact table names).
+3. Create a Supabase storage bucket for uploaded files (the workflows
+   use a bucket named Images; replace with your bucket name).
+4. Select your own credentials: Supabase (OAuth2 and API key), OpenAI,
+   Google Gemini (via your API key), AWS S3, and Gmail.
+5. Re-link each Execute Workflow node to the imported sub-workflow:
+      06 main     -> 01-gemini-retry
+      05 submit   -> 02-save-invoice-sub-workflow
+6. Set each workflow's Error Workflow to the Production-Error-Handling error handler.
+7. Activate 03, 04, 05, and 06 only after the tests pass.
+
+PLACEHOLDERS TO REPLACE
+YOUR_PROJECT_REF           Your Supabase project reference
+YOUR_N8N_DOMAIN            Your n8n instance domain
+YOUR_WEBHOOK_URL           Your n8n webhook base URL
+YOUR_WORKFLOW_ID           Sub-workflow ID to call (re-link after import)
+YOUR_STORAGE_BUCKET_NAME   Your Supabase storage bucket
+MODEL_NAME                 Gemini model name (check current names in Google AI Studio)
+your-email@example.com     Recipient for review emails
+
+TESTING
+1. Upload a digital PDF invoice to /invoice. Expected: a processing log row
+   with status pending and the extracted fields.
+2. Open the review link from the email. Expected: the form loads with the
+   extracted data.
+3. Approve it. Expected: the invoice, supplier, and items are saved, and the
+   log is updated.
+4. Reject a second invoice. Expected: status Rejected, nothing saved.
+5. Upload the same file again. Expected: a duplicate response and no new row.

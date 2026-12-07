@@ -1,0 +1,423 @@
+{
+  "name": "gemini-retry workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "request_body",
+              "type": "object"
+            },
+            {
+              "name": "endpoint"
+            },
+            {
+              "name": "max_attempts",
+              "type": "number"
+            },
+            {
+              "name": "base_delay_seconds",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        176
+      ],
+      "id": "2d68abf3-e3f2-4574-a488-2c0abe632356",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Initialize').first().json.endpoint }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Initialize').first().json.request_body }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        176
+      ],
+      "id": "ee57284e-82d8-42cf-baad-7954bc5675f7",
+      "name": "Call Gemini",
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst init = $('Initialize').first().json;\n\n// $runIndex starts at 0, so attempt 1 is the first call\nconst attempt = $runIndex + 1;\nconst maxAttempts = Number(init.max_attempts);\n\n// Hard stop: never allow more calls than the limit\nif (attempt > maxAttempts) {\n  throw new Error(`Gemini retry stopped: attempt ${attempt} is over the limit of ${maxAttempts}`);\n}\n\nreturn [{\n  json: {\n    ...data,\n    statusCode: Number(data.statusCode ?? 0),\n    attempt: attempt,\n    max_attempts: maxAttempts,\n    base_delay_seconds: Number(init.base_delay_seconds)\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        96
+      ],
+      "id": "0571bbf0-3101-46ea-8726-d58c660b32d6",
+      "name": "Check Result"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "87faf4d2-1dde-45bf-b9f4-7a6fdedf619f",
+              "leftValue": "={{ $json.statusCode >= 200 && $json.statusCode < 300 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        96
+      ],
+      "id": "da99ac28-d878-4671-b63e-f28540169a79",
+      "name": "Succeeded?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "73ffe999-dd2a-46f2-8137-235874f07d2f",
+              "leftValue": "={{ $json.should_retry }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        192
+      ],
+      "id": "b978ebcc-7696-47d6-aed8-0430c1b7ce91",
+      "name": "Can Retry?"
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.delay_seconds }}"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1936,
+        288
+      ],
+      "id": "6b103d98-23c3-41dd-9d6d-9f0775ab0ec7",
+      "name": "Wait1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8588f881-122c-4f60-beeb-3559861a4ecf",
+              "name": "max_attempts",
+              "value": "={{ $json.max_attempts }}",
+              "type": "number"
+            },
+            {
+              "id": "61b4118c-6041-404f-b29a-c25e8a90b23c",
+              "name": "base_delay_seconds",
+              "value": "={{ $json.base_delay_seconds }}",
+              "type": "number"
+            },
+            {
+              "id": "b1e39d08-689c-4600-afc6-65e04876490b",
+              "name": "endpoint",
+              "value": "={{ $json.endpoint }}",
+              "type": "string"
+            },
+            {
+              "id": "88d7535a-29b4-400a-b30a-849591d26447",
+              "name": "request_body",
+              "value": "={{ $json.request_body }}",
+              "type": "object"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        176
+      ],
+      "id": "08d9305d-d9cc-4eaa-b0ca-87dca9f00a0d",
+      "name": "Initialize"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\n// Retry only on temporary errors\nconst isTemporary = [408, 429, 500, 502, 503, 504].includes(data.statusCode);\n\n// attempt counts calls so far. Retry only while calls are below the limit.\nconst attemptsLeft = data.attempt < data.max_attempts;\n\nreturn [{\n  json: {\n    ...data,\n    should_retry: isTemporary && attemptsLeft\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        192
+      ],
+      "id": "8891bcce-d654-4cd3-8dea-210e4c3541d6",
+      "name": "Decide Retry"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e9a5a7e2-d1cd-4978-9acf-484a76c5a5cb",
+              "name": "status",
+              "value": "Completed",
+              "type": "string"
+            },
+            {
+              "id": "fce6cc0e-f51b-45e5-a79f-4bdc173db780",
+              "name": "http_status",
+              "value": "={{ $json.statusCode }}",
+              "type": "number"
+            },
+            {
+              "id": "84888286-db75-4746-ba49-45ae8ddd0e5e",
+              "name": "gemini_response",
+              "value": "={{ $json.body }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "5565b834-3548-46d6-92b2-c45166fa7804",
+      "name": "success Return"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b5f60064-af4f-4e7f-8307-0943df6b8989",
+              "name": "status",
+              "value": "Failed",
+              "type": "string"
+            },
+            {
+              "id": "cd754bac-06f8-4597-8920-a989f247974f",
+              "name": "http_status",
+              "value": "={{ $json.statusCode }}",
+              "type": "number"
+            },
+            {
+              "id": "f5057c98-c67c-4bca-9abb-7e3563bd6018",
+              "name": "last_error",
+              "value": "={{ $json.body.error?.message ?? 'Request failed' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1552,
+        288
+      ],
+      "id": "50c9ff35-b30e-4a0b-a067-1aa7df765691",
+      "name": "Failure Return"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nconst delay = data.base_delay_seconds * Math.pow(2, data.attempt - 1);\n\nreturn [{\n  json: { delay_seconds: Math.min(delay, 60) }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        96
+      ],
+      "id": "2b0a7f3c-77b4-4fb1-bd29-b30eba76711c",
+      "name": "Prepare Retry"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Initialize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini": {
+      "main": [
+        [
+          {
+            "node": "Check Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Result": {
+      "main": [
+        [
+          {
+            "node": "Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "success Return",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Decide Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Retry?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait1": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide Retry": {
+      "main": [
+        [
+          {
+            "node": "Can Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Retry": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

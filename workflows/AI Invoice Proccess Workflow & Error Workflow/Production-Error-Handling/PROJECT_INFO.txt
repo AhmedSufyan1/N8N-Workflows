@@ -1,0 +1,45 @@
+PROJECT 11: PRODUCTION ERROR HANDLING AND MONITORING SYSTEM
+============================================================
+
+PURPOSE
+A centralized error handler for n8n. When a workflow fails, this system
+records the failure in Supabase, asks an AI model to analyze it, and sends
+an email alert to the responsible person. If the AI analysis fails, the
+alert is still sent with the raw error details and a note explaining why
+the analysis is missing.
+
+TECH STACK
+n8n, Supabase (PostgreSQL), Gmail, OpenAI, JavaScript (Code nodes)
+
+WORKFLOWS IN THIS FOLDER
+01-central-error-handling-system.json
+   Trigger:        Error Trigger (runs when another workflow fails)
+   Node count:     10
+   Flow:           Error Trigger -> Format Error Details (Code)
+                   -> Save Error Log (Supabase)
+                   -> AI Error Analyst (OpenAI chat model + chain)
+                   -> Validate AI Error Analysis (Code)
+                   -> Update a row (Supabase)
+                   -> Gmail alert (with AI analysis, or without if the AI fails)
+   Writes to:      workflow_errors table
+   Import this first. Other workflows set this as their Error Workflow.
+
+SETUP BEFORE RUNNING
+1. Import 01-central-error-handling-system.json into n8n.
+2. Create the workflow_errors table in Supabase (columns: id, workflow_name,
+   workflow_id, execution_id, failed_node, error_message, error_stack,
+   execution_url, execution_mode, occurred_at, status).
+3. Select your own credentials: Supabase, OpenAI, and Gmail.
+4. Replace the placeholders listed below.
+5. Make sure this workflow has no Error Workflow set on itself.
+6. Activate it.
+
+PLACEHOLDERS TO REPLACE
+YOUR_PROJECT_REF    Your Supabase project reference
+YOUR_N8N_DOMAIN     Your n8n instance domain
+YOUR_WORKFLOW_ID    Workflow IDs (if any remain after import)
+your-email@example.com   Recipient for error alerts
+
+TESTING
+Trigger a failure in any workflow that uses this handler as its Error
+Workflow. Expected: a new row in workflow_errors and an email alert.
